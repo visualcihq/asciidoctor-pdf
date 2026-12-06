@@ -1,0 +1,47 @@
+# Runs the visual specs in spec/image_spec.rb and sends the PDFs they make to
+# VisualCI, which renders each page, compares it with the approved version and
+# shows what changed for review. Add more spec files to send more of the
+# visual specs.
+name: VisualCI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  visual-specs:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+      - name: Configure Bundler
+        run: |
+          bundle config --local path .bundle/gems
+          bundle config --local without coverage docs lint
+      - name: Install Ghostscript and Poppler
+        run: |
+          sudo apt-get update
+          sudo apt-get install ghostscript poppler-utils
+      - name: Install dependencies
+        run: bundle --jobs 3 --retry 3
+      - name: Run the visual specs
+        env:
+          VISUALCI_OUT: visualci-out
+        # VisualCI judges the PDFs, so a spec that no longer matches its
+        # reference doesn't stop them being sent
+        run: bundle exec rspec -t visual spec/image_spec.rb || echo "Some visual specs differ from spec/reference"
+      - run: ls visualci-out | wc -l
+      - uses: DocSpring/visualci/clients/github-action@v0.2.32
+        with:
+          token: ${{ secrets.VISUALCI_TOKEN }}
+          upload: visualci-out

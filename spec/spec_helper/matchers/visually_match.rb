@@ -43,6 +43,12 @@ RSpec::Matchers.define :visually_match do |reference_filename, skip_pages: nil|
   match do |actual_path|
     warn %(#{RSpec.current_example.location} uses visual comparison but is not tagged with visual: true) unless RSpec.current_example.metadata[:visual]
     return false unless File.exist? reference_path
+    # VisualCI: keep a copy of each PDF a visual spec makes, named after its
+    # reference, so CI can send them all for review
+    if (visualci_out = ENV['VISUALCI_OUT'])
+      FileUtils.mkdir_p visualci_out
+      FileUtils.cp actual_path, (File.join visualci_out, (File.basename reference_path))
+    end
     images_output_dir = output_file 'visual-comparison-workdir'
     Dir.mkdir images_output_dir unless Dir.exist? images_output_dir
     output_basename = File.join images_output_dir, (File.basename actual_path, '.pdf')
